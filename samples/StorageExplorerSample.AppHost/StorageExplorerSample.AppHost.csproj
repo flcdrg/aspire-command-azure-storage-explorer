@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.Azure.Storage" />
+    <ProjectReference Include="../../src/flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer/flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer.csproj" IsAspireProjectResource="false" />
+  </ItemGroup>
+</Project>

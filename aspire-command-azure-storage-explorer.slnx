@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer/flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/StorageExplorerSample.AppHost/StorageExplorerSample.AppHost.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer.Tests/flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer.Tests.csproj" />
+  </Folder>
+</Solution>

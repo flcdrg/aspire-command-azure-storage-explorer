@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <ProjectReference Include="../../src/flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer/flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer.csproj" />
+  </ItemGroup>
+</Project>
