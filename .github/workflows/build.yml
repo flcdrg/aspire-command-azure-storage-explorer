@@ -34,6 +34,7 @@ jobs:
       - id: version
         run: |
           test -n "$GitBuildVersionSimple"
+          echo "GitBuildVersionSimple=$GitBuildVersionSimple"
           echo "GitBuildVersionSimple=$GitBuildVersionSimple" >> "$GITHUB_OUTPUT"
       - run: dotnet test --no-build -c Release
       - run: dotnet pack --no-build -c Release

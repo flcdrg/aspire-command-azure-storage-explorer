@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer;
@@ -11,13 +10,6 @@ namespace flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer.Tests;
 public class StorageExplorerCommandTests
 {
     private const string AccountId = "/subscriptions/sub-123/resourceGroups/demo/providers/Microsoft.Storage/storageAccounts/example";
-    private const string EmulatorConnection =
-        "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;" +
-        "AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;" +
-        "BlobEndpoint=http://127.0.0.1:31000/devstoreaccount1;" +
-        "QueueEndpoint=http://127.0.0.1:31001/devstoreaccount1;" +
-        "TableEndpoint=http://127.0.0.1:31002/devstoreaccount1;";
-
     [Fact]
     public void Registration_AddsCommandsToEachSupportedResource()
     {
@@ -34,7 +26,16 @@ public class StorageExplorerCommandTests
         Assert.All(new IResource[] { storage.Resource, container.Resource, queue.Resource, tables.Resource },
             resource => Assert.Single(resource.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == "open-storage-explorer"));
         var tableCommand = Assert.Single(tables.Resource.Annotations.OfType<ResourceCommandAnnotation>());
-        Assert.True(Assert.Single(tableCommand.Arguments, a => a.Name == "table-name").Required);
+        Assert.Empty(tableCommand.Arguments);
+    }
+
+    [Fact]
+    public void Registration_AzureTableRequiresName()
+    {
+        var app = DistributedApplication.CreateBuilder();
+        var tables = app.AddAzureStorage("storage").AddTables("tables").WithStorageExplorerCommand();
+        var command = Assert.Single(tables.Resource.Annotations.OfType<ResourceCommandAnnotation>());
+        Assert.True(Assert.Single(command.Arguments, a => a.Name == "table-name").Required);
     }
 
     [Theory]
@@ -67,90 +68,63 @@ public class StorageExplorerCommandTests
         Assert.Throws<ArgumentException>(() => StorageExplorerLinks.Azure(id, null, null));
 
     [Theory]
-    [InlineData(StorageTarget.BlobContainer, 31000, "/devstoreaccount1/container", "sp=rl")]
-    [InlineData(StorageTarget.Queue, 31001, "/devstoreaccount1/container", "sp=r")]
-    [InlineData(StorageTarget.Table, 31002, "/devstoreaccount1/container", "sp=r")]
-    internal void EmulatorLink_PreservesEndpointAndSignsTarget(StorageTarget target, int port, string path, string permissions)
-    {
-        var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
-        var uri = new Uri(StorageExplorerLinks.Emulator(EmulatorConnection, target, "container", now));
-        Assert.Equal("storageexplorer", uri.Scheme);
-        Assert.Equal("127.0.0.1", uri.Host);
-        Assert.Equal(port, uri.Port);
-        Assert.Equal(path, uri.AbsolutePath);
-        Assert.Contains(permissions, uri.Query);
-        Assert.Contains("sig=", uri.Query);
-        Assert.Contains("se=2026-01-01T00%3A15%3A00Z", uri.Query, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task EmulatorAccount_OpensApplicationAndExplainsManualConnection()
+    [InlineData(null)]
+    [InlineData(StorageTarget.BlobContainer)]
+    [InlineData(StorageTarget.Queue)]
+    [InlineData(StorageTarget.Table)]
+    internal async Task EmulatorCommand_ReturnsAllocatedPortsInImmediatelyDisplayedResult(StorageTarget? target)
     {
         var app = DistributedApplication.CreateBuilder();
         var account = app.AddAzureStorage("storage").RunAsEmulator().Resource;
+        Allocate(account, "blob", 31000);
+        Allocate(account, "queue", 31001);
+        Allocate(account, "table", 31002);
         var launcher = new FakeLauncher();
-        var command = new StorageExplorerCommand(account, null, null, null, launcher);
+        var command = new StorageExplorerCommand(account, target, "example", launcher);
         var result = await command.ExecuteAsync(Context());
         Assert.True(result.Success);
-        Assert.True(launcher.ApplicationOpened);
-        Assert.Contains("manually", result.Message);
+        Assert.NotNull(result.Data);
+        Assert.True(result.Data.DisplayImmediately);
+        Assert.Equal(CommandResultFormat.Text, result.Data.Format);
+        Assert.Contains("Blob:  31000", result.Data.Value);
+        Assert.Contains("Queue: 31001", result.Data.Value);
+        Assert.Contains("Table: 31002", result.Data.Value);
+        Assert.Contains("Local storage emulator", result.Data.Value);
         Assert.Null(launcher.Link);
     }
 
     [Fact]
-    public async Task TableCommand_RejectsMissingNameWithoutLaunching()
+    public async Task EmulatorCommand_UnallocatedEndpointReturnsActionableFailure()
     {
         var app = DistributedApplication.CreateBuilder();
         var account = app.AddAzureStorage("storage").RunAsEmulator().Resource;
         var launcher = new FakeLauncher();
-        var command = new StorageExplorerCommand(account, StorageTarget.Table, null, null, launcher);
+        var command = new StorageExplorerCommand(account, null, null, launcher);
+        var result = await command.ExecuteAsync(Context());
+        Assert.False(result.Success);
+        Assert.Contains("ports are unavailable", result.Message);
+        Assert.Null(launcher.Link);
+    }
+
+    [Fact]
+    public async Task AzureTableCommand_RejectsMissingNameWithoutLaunching()
+    {
+        var app = DistributedApplication.CreateBuilder();
+        var account = app.AddAzureStorage("storage").Resource;
+        var launcher = new FakeLauncher();
+        var command = new StorageExplorerCommand(account, StorageTarget.Table, null, launcher);
         var result = await command.ExecuteAsync(Context());
         Assert.False(result.Success);
         Assert.Contains("name is required", result.Message);
         Assert.Null(launcher.Link);
     }
 
-    [Fact]
-    public async Task LaunchFailure_DoesNotExposeExceptionMessage()
+    private static void Allocate(global::Aspire.Hosting.Azure.AzureStorageResource account, string name, int port)
     {
-        var app = DistributedApplication.CreateBuilder();
-        var account = app.AddAzureStorage("storage").RunAsEmulator().Resource;
-        var launcher = new FakeLauncher { Fail = true };
-        var command = new StorageExplorerCommand(account, null, null, null, launcher);
-        var result = await command.ExecuteAsync(Context());
-        Assert.False(result.Success);
-        Assert.Contains("Could not", result.Message);
-        Assert.DoesNotContain("sensitive-data", result.Message);
-    }
-
-    [Fact]
-    public async Task EmulatorTableCommand_UsesSuppliedNameAndRequestsLaunch()
-    {
-        var app = DistributedApplication.CreateBuilder();
-        var account = app.AddAzureStorage("storage").RunAsEmulator().Resource;
-        var launcher = new FakeLauncher();
-        var command = new StorageExplorerCommand(account, StorageTarget.Table, null,
-            ReferenceExpression.Create($"{EmulatorConnection}"), launcher);
-        var result = await command.ExecuteAsync(Context("Products"));
-        Assert.True(result.Success);
-        Assert.NotNull(launcher.Link);
-        Assert.Contains("/devstoreaccount1/Products?", launcher.Link);
-        Assert.Contains("navigation is not confirmed", result.Message);
-        Assert.DoesNotContain("sig=", result.Message);
-    }
-
-    [Fact]
-    public async Task EmulatorCommand_InvalidConnectionDoesNotExposeCredentials()
-    {
-        var app = DistributedApplication.CreateBuilder();
-        var account = app.AddAzureStorage("storage").RunAsEmulator().Resource;
-        var launcher = new FakeLauncher();
-        var command = new StorageExplorerCommand(account, StorageTarget.Queue, "queue",
-            ReferenceExpression.Create($"AccountKey={"sensitive-data"}"), launcher);
-        var result = await command.ExecuteAsync(Context());
-        Assert.False(result.Success);
-        Assert.DoesNotContain("sensitive-data", result.Message);
-        Assert.Null(launcher.Link);
+        var endpoint = Assert.Single(account.Annotations.OfType<EndpointAnnotation>(), e => e.Name == name);
+#pragma warning disable CS0618
+        endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "localhost", port);
+#pragma warning restore CS0618
     }
 
     private static ExecuteCommandContext Context(string? tableName = null) => new()
@@ -165,16 +139,8 @@ public class StorageExplorerCommandTests
 
     private sealed class FakeLauncher : IDesktopLauncher
     {
-        public bool ApplicationOpened { get; private set; }
         public string? Link { get; private set; }
-        public bool Fail { get; init; }
 
         public void OpenLink(string link) => Link = link;
-
-        public void OpenApplication()
-        {
-            if (Fail) throw new Win32Exception("sensitive-data");
-            ApplicationOpened = true;
-        }
     }
 }

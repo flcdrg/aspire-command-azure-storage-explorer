@@ -7,9 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.Azure.Storage" />
-    <PackageReference Include="Azure.Data.Tables" />
-    <PackageReference Include="Azure.Storage.Blobs" />
-    <PackageReference Include="Azure.Storage.Queues" />
     <InternalsVisibleTo Include="flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer.Tests" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>

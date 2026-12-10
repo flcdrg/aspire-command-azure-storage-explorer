@@ -8,7 +8,7 @@ Adds an **Open in Storage Explorer** command to Aspire Azure Storage resources. 
 dotnet add package flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer
 ```
 
-Requires .NET 10, Aspire 17.0.1 or later in the same Aspire release family, and [Azure Storage Explorer](https://azure.microsoft.com/products/storage/storage-explorer) installed on the AppHost machine. SAS-based direct links require Storage Explorer 1.42 or later and a registered `storageexplorer://` protocol handler.
+Requires .NET 10, Aspire 17.0.1 or later in the same Aspire release family, and [Azure Storage Explorer](https://azure.microsoft.com/products/storage/storage-explorer). Azure direct links require a registered `storageexplorer://` protocol handler on the AppHost machine.
 
 ## Usage
 
@@ -23,13 +23,11 @@ storage.AddQueue("jobs").WithStorageExplorerCommand();
 storage.AddTables("tables").WithStorageExplorerCommand();
 ```
 
-Select **Open in Storage Explorer** in the resource's dashboard actions. The table service command prompts for a table name; it must already exist. CLI callers can supply `--table-name` to the command.
+Select **Open in Storage Explorer** in the resource's dashboard actions. For Azure, the table service command prompts for a table name; it must already exist. CLI callers can supply `--table-name` to the command.
 
 For provisioned Azure Storage, the command uses the storage account's ARM ID and the resource's actual name. Sign in to Storage Explorer with an account that can access the subscription and resource. Only a launch request is confirmed; navigation and permissions are not checked.
 
-For Azurite, the account command launches Storage Explorer and asks you to connect manually. Local emulator connections use the default ports automatically; for Aspire's dynamic ports, choose **Connect** > **Local storage emulator** and enter the host ports displayed on the storage resource in the dashboard. The executable must be discoverable: macOS uses the application name, Windows checks the usual per-user and machine installation directories, and Linux expects the `storage-explorer` command on `PATH`.
-
-The individual container, queue, and table commands **experimentally** generate 15-minute, read-only resource SAS links using the emulator's runtime endpoint. Storage Explorer's support for Azurite SAS direct links, HTTP endpoints and non-default ports has not been established. A launch notification does not mean the link worked. SAS URLs are bearer credentials: the command does not log or display them, but the OS, protocol handler, or local process inspection may expose them. Avoid using this feature on untrusted machines.
+For Azurite, configure `RunAsEmulator()` before registering the commands. Any of the commands shows a dialog with the allocated blob, queue, and table host ports; CLI callers receive the same information as command output. In Storage Explorer, choose **Connect** > **Local storage emulator** and enter those ports. The emulator must be accessible from the machine running Storage Explorer; the command does not launch it or navigate to a child resource.
 
 ## Sample
 
@@ -39,7 +37,7 @@ Start the sample with a local container runtime running:
 aspire run --apphost samples/StorageExplorerSample.AppHost/StorageExplorerSample.AppHost.csproj
 ```
 
-Azurite is used by default. In the dashboard, try the commands on `storage`, `sample-container`, `sample-queue`, and `tables`. For the table command, first manually connect to the emulator and create a table in Storage Explorer, then enter its name. For each child command, check whether Storage Explorer actually attaches to the intended resource, not just whether the launch notification succeeds.
+Azurite is used by default. In the dashboard, try the commands on `storage`, `sample-container`, `sample-queue`, and `tables`; each shows the same emulator connection ports.
 
 To try a real Azure account instead, configure Aspire Azure provisioning and set `UseAzureStorage=true` before starting the sample. This can create billable Azure resources. Create a table before testing the table command and sign in to Storage Explorer with appropriate permissions.
 

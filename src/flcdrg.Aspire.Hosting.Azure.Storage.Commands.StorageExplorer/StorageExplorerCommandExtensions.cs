@@ -12,7 +12,7 @@ public static class StorageExplorerCommandExtensions
         this IResourceBuilder<AzureStorageResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        return Register(builder, builder.Resource, null, null, null);
+        return Register(builder, builder.Resource, null, null);
     }
 
     /// <summary>Adds a command to open a blob container.</summary>
@@ -21,7 +21,7 @@ public static class StorageExplorerCommandExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         return Register(builder, builder.Resource.Parent.Parent, StorageTarget.BlobContainer,
-            builder.Resource.BlobContainerName, builder.Resource.Parent.ConnectionStringExpression);
+            builder.Resource.BlobContainerName);
     }
 
     /// <summary>Adds a command to open a queue.</summary>
@@ -30,7 +30,7 @@ public static class StorageExplorerCommandExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         return Register(builder, builder.Resource.Parent.Parent, StorageTarget.Queue,
-            builder.Resource.QueueName, builder.Resource.Parent.ConnectionStringExpression);
+            builder.Resource.QueueName);
     }
 
     /// <summary>Adds a command to open a named table. The name is supplied when invoking the command.</summary>
@@ -38,23 +38,22 @@ public static class StorageExplorerCommandExtensions
         this IResourceBuilder<AzureTableStorageResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        return Register(builder, builder.Resource.Parent, StorageTarget.Table, null,
-            builder.Resource.ConnectionStringExpression);
+        return Register(builder, builder.Resource.Parent, StorageTarget.Table, null);
     }
 
     private static IResourceBuilder<T> Register<T>(IResourceBuilder<T> builder, AzureStorageResource account,
-        StorageTarget? target, string? name, ReferenceExpression? connectionString)
+        StorageTarget? target, string? name)
         where T : IResource
     {
         var options = new CommandOptions
         {
-            Description = "Open this storage resource in Azure Storage Explorer on the AppHost machine.",
+            Description = "Open an Azure resource in Storage Explorer or show emulator connection ports.",
             IconName = "Open",
-            Arguments = target == StorageTarget.Table
+            Arguments = target == StorageTarget.Table && !account.IsEmulator
                 ? [new InteractionInput { Name = "table-name", Label = "Table name", InputType = InputType.Text, Required = true }]
                 : []
         };
-        var handler = new StorageExplorerCommand(account, target, name, connectionString, new DesktopLauncher());
+        var handler = new StorageExplorerCommand(account, target, name, new DesktopLauncher());
         return builder.WithCommand("open-storage-explorer", "Open in Storage Explorer", handler.ExecuteAsync, options);
     }
 }
