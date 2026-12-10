@@ -107,6 +107,49 @@ public class StorageExplorerCommandTests
     }
 
     [Fact]
+    public async Task AzureAccountCommand_ResolvesAccountIdAndLaunchesAccountLink()
+    {
+        var app = DistributedApplication.CreateBuilder();
+        var account = app.AddAzureStorage("storage").Resource;
+        account.Outputs[account.Id.Name] = AccountId;
+        account.ProvisioningTaskCompletionSource = new();
+        account.ProvisioningTaskCompletionSource.SetResult();
+        var launcher = new FakeLauncher();
+        var command = new StorageExplorerCommand(account, null, null, launcher);
+
+        var result = await command.ExecuteAsync(Context());
+
+        Assert.True(result.Success);
+        Assert.Equal("Storage Explorer launch requested on the AppHost machine; navigation is not confirmed.", result.Message);
+        Assert.Equal("storageexplorer://?v=1&accountid=%2Fsubscriptions%2Fsub-123%2FresourceGroups%2Fdemo%2Fproviders%2FMicrosoft.Storage%2FstorageAccounts%2Fexample&subscriptionid=sub-123",
+            launcher.Link);
+    }
+
+    [Theory]
+    [InlineData(StorageTarget.BlobContainer, "Azure.BlobContainer")]
+    [InlineData(StorageTarget.Queue, "Azure.Queue")]
+    [InlineData(StorageTarget.Table, "Azure.Table")]
+    internal async Task AzureChildCommand_ResolvesAccountIdAndLaunchesChildLink(StorageTarget target, string expectedType)
+    {
+        var app = DistributedApplication.CreateBuilder();
+        var account = app.AddAzureStorage("storage").Resource;
+        account.Outputs[account.Id.Name] = AccountId;
+        account.ProvisioningTaskCompletionSource = new();
+        account.ProvisioningTaskCompletionSource.SetResult();
+        var launcher = new FakeLauncher();
+        var command = new StorageExplorerCommand(account, target, "child + space", launcher);
+        var context = Context(target == StorageTarget.Table ? "table + space" : null);
+
+        var result = await command.ExecuteAsync(context);
+
+        Assert.True(result.Success);
+        Assert.Equal("Storage Explorer launch requested on the AppHost machine; navigation is not confirmed.", result.Message);
+        var expectedName = target == StorageTarget.Table ? "table%20%2B%20space" : "child%20%2B%20space";
+        Assert.Equal("storageexplorer://?v=1&accountid=%2Fsubscriptions%2Fsub-123%2FresourceGroups%2Fdemo%2Fproviders%2FMicrosoft.Storage%2FstorageAccounts%2Fexample&subscriptionid=sub-123"
+            + $"&resourcetype={expectedType}&resourcename={expectedName}", launcher.Link);
+    }
+
+    [Fact]
     public async Task AzureTableCommand_RejectsMissingNameWithoutLaunching()
     {
         var app = DistributedApplication.CreateBuilder();
