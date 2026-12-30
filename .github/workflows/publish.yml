@@ -20,7 +20,73 @@ jobs:
           tag: ${{ github.event.release.tag_name }}
           file: '/.+\.(nupkg|snupkg)$/'
           token: ${{ secrets.GITHUB_TOKEN }}
-      - uses: actions/setup-dotnet@v6
+      - name: Verify packages against the published tag and commit
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $packageIds = @('flcdrg.Aspire.Hosting.Azure.Storage.Commands.StorageExplorer')
+          $tag = $env:RELEASE_TAG
+          $version = $tag -replace '^v', ''
+          $expected = @()
+          foreach ($id in $packageIds) {
+              $expected += "$id.$version.nupkg"
+              $expected += "$id.$version.snupkg"
+          }
+          $assets = @(Get-ChildItem -File | Where-Object { $_.Name -match '\.(?:snupkg|nupkg)$' })
+          $assetNames = @($assets | ForEach-Object { $_.Name })
+
+          if (-not $tag.StartsWith('v') -or (Compare-Object -ReferenceObject $expected -DifferenceObject $assetNames)) {
+              throw "Expected $($expected -join ', ') for $tag, found $($assetNames -join ', ')"
+          }
+
+          foreach ($asset in $assets) {
+              $matchingId = $packageIds |
+                  Where-Object { $asset.Name.StartsWith("$_.$version.") } |
+                  Select-Object -First 1
+
+              if (-not $matchingId) {
+                  throw "$($asset.Name): filename does not match an expected package ID"
+              }
+              $package = [System.IO.Compression.ZipFile]::OpenRead($asset.FullName)
+              try {
+                  $manifestEntry = $null
+                  foreach ($id in $packageIds) {
+                      $manifestEntry = $package.GetEntry("$id.nuspec")
+                      if ($null -ne $manifestEntry) { break }
+                  }
+                  if ($null -eq $manifestEntry) {
+                      throw "$($asset.Name): missing nuspec for any expected package ID"
+                  }
+                  $reader = [System.IO.StreamReader]::new($manifestEntry.Open())
+                  try {
+                      [xml]$manifest = $reader.ReadToEnd()
+                  }
+                  finally {
+                      $reader.Dispose()
+                  }
+              }
+              finally {
+                  $package.Dispose()
+              }
+
+              $metadata = $manifest.SelectSingleNode("/*[local-name()='package']/*[local-name()='metadata']")
+              if ($null -eq $metadata) {
+                  throw "$($asset.Name): missing package metadata"
+              }
+              $packageId = $metadata.SelectSingleNode("*[local-name()='id']").InnerText
+              if ($packageId -ne $matchingId -or
+                  $metadata.SelectSingleNode("*[local-name()='version']").InnerText -ne $version) {
+                  throw "$($asset.Name): package ID or version does not match $tag"
+              }
+              $repository = $metadata.SelectSingleNode("*[local-name()='repository']")
+              if ($null -eq $repository -or $repository.GetAttribute('commit') -ne $env:GITHUB_SHA) {
+                  throw "$($asset.Name): repository commit does not match the tagged commit"
+              }
+          }
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: NuGet login
